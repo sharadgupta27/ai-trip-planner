@@ -1,0 +1,54 @@
+{
+  "name": "trip_planner_pipeline",
+  "tags": {
+    "project": "ai-trip-planner"
+  },
+  "tasks": [
+    {
+      "task_key": "geocode_destinations",
+      "notebook_task": {
+        "notebook_path": "/Workspace/ai-trip-planner/notebooks/01_geocode_destinations"
+      },
+      "environment_key": "default_env"
+    },
+    {
+      "task_key": "fetch_weather_and_air_quality",
+      "depends_on": [{ "task_key": "geocode_destinations" }],
+      "notebook_task": {
+        "notebook_path": "/Workspace/ai-trip-planner/notebooks/02_fetch_weather_and_air_quality"
+      },
+      "environment_key": "default_env"
+    },
+    {
+      "task_key": "fetch_wikimedia_content",
+      "depends_on": [{ "task_key": "geocode_destinations" }],
+      "notebook_task": {
+        "notebook_path": "/Workspace/ai-trip-planner/notebooks/03_fetch_wikimedia_content"
+      },
+      "environment_key": "default_env"
+    },
+    {
+      "task_key": "generate_embeddings",
+      "depends_on": [{ "task_key": "fetch_wikimedia_content" }],
+      "notebook_task": {
+        "notebook_path": "/Workspace/ai-trip-planner/notebooks/04_generate_embeddings"
+      },
+      "environment_key": "default_env"
+    }
+  ],
+  "environments": [
+    {
+      "environment_key": "default_env",
+      "spec": {
+        "client": "1",
+        "dependencies": ["requests", "psycopg2-binary"]
+      }
+    }
+  ],
+  "schedule": {
+    "quartz_cron_expression": "0 0 6 * * ?",
+    "timezone_id": "UTC",
+    "pause_status": "PAUSED"
+  },
+  "_comment_free_edition": "Free Edition jobs run on serverless job compute automatically — do NOT set a `new_cluster`/`job_cluster` block, it will be rejected. Import this via Workflows > Create Job > Edit as JSON, or `databricks jobs create --json @job_definition.json` from the CLI."
+}

@@ -1,0 +1,34 @@
+command: ["streamlit", "run", "app.py"]
+
+# All values below are plain (non-secret) environment variables — set them in
+# the Databricks Apps web UI under this App's "Environment variables" tab
+# (Compute > Apps > ai-trip-planner > Edit). No secret scope needed: the app
+# authenticates to Lakebase and Model Serving as its own Databricks identity
+# (see app/agent/db.py and app/agent/agent.py), minting short-lived OAuth
+# credentials at request time instead of storing a password.
+env:
+  - name: "LAKEBASE_INSTANCE_NAME"
+    value: "trip-planner-db"
+  - name: "LAKEBASE_HOST"
+    value: "<instance>.database.cloud.databricks.com"
+  - name: "LAKEBASE_PORT"
+    value: "5432"
+  - name: "LAKEBASE_DB"
+    value: "databricks_postgres"
+  - name: "LAKEBASE_USER"
+    value: "<your-databricks-email-or-app-service-principal-id>"
+  - name: "DATABRICKS_SQL_HTTP_PATH"
+    value: "<sql-warehouse-http-path>"
+  - name: "UC_CATALOG"
+    value: "trip_planner_catalog"
+  - name: "UC_SCHEMA"
+    value: "trip_planner"
+  - name: "CHAT_ENDPOINT"
+    value: "databricks-meta-llama-3-3-70b-instruct"
+  - name: "EMBEDDING_ENDPOINT"
+    value: "databricks-gte-large-en"
+
+# Attach the Lakebase database instance and the SQL warehouse as "App
+# resources" from the Apps UI (Edit > App resources > Add resource) so the
+# app is granted permission to reach them — this is a click-through step in
+# the web UI, not something you configure in this file.
