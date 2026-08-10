@@ -2,9 +2,9 @@
 -- 03_unity_catalog_setup.sql
 -- Unity Catalog objects for the UNSTRUCTURED DATA + EMBEDDINGS side of the
 -- project (Delta tables, queried from a Databricks SQL editor cell / notebook
--- — NOT a Postgres client). This is where the Spark pipeline lands embeddings
--- for semantic retrieval, since Databricks Free Edition's Lakebase Postgres
--- does not ship with pgvector enabled.
+-- — NOT a Postgres client). This is where the pipeline notebooks land
+-- embeddings for semantic retrieval, since Databricks Free Edition's
+-- Lakebase Postgres does not ship with pgvector enabled.
 --
 -- Run each statement as a Databricks SQL / notebook %sql cell.
 -- =============================================================================
@@ -38,13 +38,12 @@ CREATE TABLE IF NOT EXISTS content_documents (
     fetched_at     TIMESTAMP,
     ingested_at    TIMESTAMP
 )
-USING DELTA
-TBLPROPERTIES (delta.enableChangeDataFeed = true);
+USING DELTA;
 
 -- 4. Managed Delta table holding the embedding vectors produced by the
 --    embeddings notebook. Stored as ARRAY<FLOAT> — retrieval is done with a
---    cosine-similarity UDF (see notebooks/05_generate_embeddings.py and
---    app/agent/embeddings.py) rather than a dedicated vector index, so it
+--    cosine-similarity scan in Python (see notebooks/04_generate_embeddings.py
+--    and app/agent/embeddings.py) rather than a dedicated vector index, so it
 --    works on Free Edition without Mosaic AI Vector Search.
 CREATE TABLE IF NOT EXISTS content_embeddings (
     content_id     STRING NOT NULL,
@@ -84,7 +83,7 @@ GRANT SELECT ON TABLE trip_planner_catalog.trip_planner.content_embeddings TO `a
 --   GRANT SELECT ON TABLE trip_planner_catalog.trip_planner.content_embeddings
 --     TO `your_email@example.com`;
 
--- Write access for the job/service principal that runs the Spark pipeline
+-- Write access for the job/service principal that runs the pipeline
 -- (substitute the principal that owns your Databricks Job runs — by default
 -- this is just your own user on Free Edition, since jobs run as you):
 GRANT MODIFY ON TABLE trip_planner_catalog.trip_planner.content_documents TO `your_email@example.com`;

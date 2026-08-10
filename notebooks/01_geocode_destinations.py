@@ -3,8 +3,8 @@
 # MAGIC ### 01_geocode_destinations
 # MAGIC Finds destinations with no lat/lon yet, calls the **Open-Meteo Geocoding API**
 # MAGIC (no key required), and writes coordinates + timezone back into Lakebase.
-# MAGIC Reads the pending set with Spark (JDBC); Open-Meteo's geocoding endpoint has
-# MAGIC no bulk mode, so the small per-trip destination list is geocoded on the driver.
+# MAGIC Plain Python — Open-Meteo's geocoding endpoint has no bulk mode, so the
+# MAGIC small per-trip destination list is geocoded with a simple loop.
 
 # COMMAND ----------
 
@@ -13,17 +13,14 @@
 # COMMAND ----------
 
 import requests
-from pyspark.sql.functions import col
 
-pending = read_table("destinations").filter(col("latitude").isNull())
-print(f"Destinations needing geocoding: {pending.count()}")
-
-pending_pd = pending.select("destination_id", "name").toPandas()
+pending = read_table("destinations", where="latitude IS NULL")
+print(f"Destinations needing geocoding: {len(pending)}")
 
 # COMMAND ----------
 
 geocoded_rows = []
-for _, row in pending_pd.iterrows():
+for _, row in pending.iterrows():
     resp = requests.get(
         "https://geocoding-api.open-meteo.com/v1/search",
         params={"name": row["name"], "count": 1, "language": "en", "format": "json"},
@@ -42,7 +39,7 @@ for _, row in pending_pd.iterrows():
         "timezone": r.get("timezone"),
     })
 
-print(f"Successfully geocoded {len(geocoded_rows)} of {len(pending_pd)} destinations")
+print(f"Successfully geocoded {len(geocoded_rows)} of {len(pending)} destinations")
 
 # COMMAND ----------
 

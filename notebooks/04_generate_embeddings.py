@@ -4,10 +4,10 @@
 # MAGIC Embeds every new row in `content_documents` (destination descriptions,
 # MAGIC attraction blurbs, activity descriptions, user notes) using a Databricks
 # MAGIC Foundation Model API embedding endpoint (`databricks-gte-large-en`, pay-
-# MAGIC per-token, included in Free Edition). Runs as a Spark `mapInPandas` job so
-# MAGIC embedding calls are parallelized across executors, and lands vectors in
-# MAGIC the Unity Catalog `content_embeddings` Delta table used for semantic
-# MAGIC retrieval by the agent (`app/agent/embeddings.py`).
+# MAGIC per-token, included in Free Edition). Plain Python — batches requests to
+# MAGIC the endpoint and fans batches out with a `ThreadPoolExecutor`, then lands
+# MAGIC vectors in the Unity Catalog `content_embeddings` Delta table used for
+# MAGIC semantic retrieval by the agent (`app/agent/embeddings.py`).
 
 # COMMAND ----------
 
@@ -15,67 +15,49 @@
 
 # COMMAND ----------
 
-from pyspark.sql.functions import col
-from pyspark.sql.types import StructType, StructField, StringType, LongType, ArrayType, FloatType, TimestampType
-import pandas as pd
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 
-docs = spark.table(f"{UC_CATALOG}.{UC_SCHEMA}.content_documents")
-existing = spark.table(f"{UC_CATALOG}.{UC_SCHEMA}.content_embeddings").select("content_id")
+docs = uc_query(f"SELECT * FROM {UC_CATALOG}.{UC_SCHEMA}.content_documents")
+existing_ids = set(uc_query(f"SELECT content_id FROM {UC_CATALOG}.{UC_SCHEMA}.content_embeddings")["content_id"])
 
-to_embed = docs.join(existing, "content_id", "left_anti")
-print(f"New documents needing embeddings: {to_embed.count()}")
+to_embed = docs[~docs["content_id"].isin(existing_ids)].reset_index(drop=True)
+print(f"New documents needing embeddings: {len(to_embed)}")
 
-# COMMAND ----------
-
-embedding_schema = StructType([
-    StructField("content_id", StringType()),
-    StructField("content_type", StringType()),
-    StructField("source_id", LongType()),
-    StructField("trip_id", LongType()),
-    StructField("text", StringType()),
-    StructField("embedding", ArrayType(FloatType())),
-    StructField("embedding_model", StringType()),
-    StructField("created_at", TimestampType()),
-])
-
-
-def embed_partitions(pdf_iter):
-    from databricks.sdk import WorkspaceClient
-    import datetime
-
-    w = WorkspaceClient()  # picks up auth automatically inside a Databricks notebook/job
-
-    for pdf in pdf_iter:
-        texts = pdf["text"].fillna("").tolist()
-        if not texts:
-            yield pdf.assign(embedding=None, embedding_model=None, created_at=None)
-            continue
-
-        # Foundation Model API embedding endpoints accept batched input.
-        response = w.serving_endpoints.query(
-            name=EMBEDDING_ENDPOINT,
-            input=texts,
-        )
-        vectors = [item.embedding for item in response.data]
-
-        out = pdf.copy()
-        out["embedding"] = vectors
-        out["embedding_model"] = EMBEDDING_ENDPOINT
-        out["created_at"] = datetime.datetime.utcnow()
-        yield out[["content_id", "content_type", "source_id", "trip_id", "text", "embedding", "embedding_model", "created_at"]]
-
-
-embedded_df = (
-    to_embed.select("content_id", "content_type", "source_id", "trip_id", "text")
-    .repartition(8)
-    .mapInPandas(embed_partitions, schema=embedding_schema)
-)
-embedded_df.cache()
-print(f"Embedded {embedded_df.count()} documents")
+if to_embed.empty:
+    dbutils.notebook.exit(
+        "Nothing new to embed. If content_embeddings is also empty, "
+        "03_fetch_wikimedia_content staged no documents — re-run it first."
+    )
 
 # COMMAND ----------
 
-embedded_df.write.format("delta").mode("append").saveAsTable(
-    f"{UC_CATALOG}.{UC_SCHEMA}.content_embeddings"
-)
+BATCH_SIZE = 25
+
+
+def embed_batch(batch_df):
+    texts = batch_df["text"].fillna("").tolist()
+    response = _w.serving_endpoints.query(name=EMBEDDING_ENDPOINT, input=texts)
+    now = datetime.now(timezone.utc)
+    rows = []
+    for (_, doc), item in zip(batch_df.iterrows(), response.data):
+        rows.append((
+            doc["content_id"], doc["content_type"], doc["source_id"], doc["trip_id"],
+            doc["text"], item.embedding, EMBEDDING_ENDPOINT, now,
+        ))
+    return rows
+
+
+batches = [to_embed.iloc[i:i + BATCH_SIZE] for i in range(0, len(to_embed), BATCH_SIZE)]
+embedded_rows = []
+with ThreadPoolExecutor(max_workers=4) as pool:
+    futures = [pool.submit(embed_batch, b) for b in batches]
+    for future in as_completed(futures):
+        embedded_rows.extend(future.result())
+
+print(f"Embedded {len(embedded_rows)} documents")
+
+# COMMAND ----------
+
+uc_insert_embeddings(embedded_rows)
 print("Embeddings written to content_embeddings.")

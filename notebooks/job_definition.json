@@ -7,41 +7,32 @@
     {
       "task_key": "geocode_destinations",
       "notebook_task": {
-        "notebook_path": "/Workspace/ai-trip-planner/notebooks/01_geocode_destinations"
-      },
-      "environment_key": "default_env"
+        "notebook_path": "/Workspace/Users/YOUR_EMAIL/ai-trip-planner/notebooks/01_geocode_destinations",
+        "source": "WORKSPACE"
+      }
     },
     {
       "task_key": "fetch_weather_and_air_quality",
       "depends_on": [{ "task_key": "geocode_destinations" }],
       "notebook_task": {
-        "notebook_path": "/Workspace/ai-trip-planner/notebooks/02_fetch_weather_and_air_quality"
-      },
-      "environment_key": "default_env"
+        "notebook_path": "/Workspace/Users/YOUR_EMAIL/ai-trip-planner/notebooks/02_fetch_weather_and_air_quality",
+        "source": "WORKSPACE"
+      }
     },
     {
       "task_key": "fetch_wikimedia_content",
       "depends_on": [{ "task_key": "geocode_destinations" }],
       "notebook_task": {
-        "notebook_path": "/Workspace/ai-trip-planner/notebooks/03_fetch_wikimedia_content"
-      },
-      "environment_key": "default_env"
+        "notebook_path": "/Workspace/Users/YOUR_EMAIL/ai-trip-planner/notebooks/03_fetch_wikimedia_content",
+        "source": "WORKSPACE"
+      }
     },
     {
       "task_key": "generate_embeddings",
       "depends_on": [{ "task_key": "fetch_wikimedia_content" }],
       "notebook_task": {
-        "notebook_path": "/Workspace/ai-trip-planner/notebooks/04_generate_embeddings"
-      },
-      "environment_key": "default_env"
-    }
-  ],
-  "environments": [
-    {
-      "environment_key": "default_env",
-      "spec": {
-        "client": "1",
-        "dependencies": ["requests", "psycopg2-binary"]
+        "notebook_path": "/Workspace/Users/YOUR_EMAIL/ai-trip-planner/notebooks/04_generate_embeddings",
+        "source": "WORKSPACE"
       }
     }
   ],
@@ -50,5 +41,8 @@
     "timezone_id": "UTC",
     "pause_status": "PAUSED"
   },
-  "_comment_free_edition": "Free Edition jobs run on serverless job compute automatically — do NOT set a `new_cluster`/`job_cluster` block, it will be rejected. Import this via Workflows > Create Job > Edit as JSON, or `databricks jobs create --json @job_definition.json` from the CLI."
+  "queue": { "enabled": true },
+  "_comment_paths": "Replace YOUR_EMAIL in all four notebook_path values with your workspace login (open a notebook and copy the real path from the breadcrumb).",
+  "_comment_serverless": "No compute block on purpose. Omitting new_cluster/job_cluster makes the tasks run on serverless, which is all Free Edition offers. Library installs come from the %pip cell in 00_common, so no `environments` block is needed either -- and for notebook tasks an environment_key is not accepted.",
+  "_comment_howto": "Workflows > Create Job > (kebab menu) > Edit as JSON, paste this whole file, delete these _comment_* keys if the editor rejects them, Save."
 }

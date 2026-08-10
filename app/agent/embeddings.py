@@ -54,10 +54,13 @@ def semantic_search(query_text: str, trip_id: int | None = None, top_k: int = 5)
     with _sql_connection() as conn:
         with conn.cursor() as cur:
             if trip_id is not None:
+                # `?`, not `%s`: connector 3.x sends native server-side
+                # parameters and leaves pyformat markers in the SQL text, which
+                # then fails to parse.
                 cur.execute(
                     f"SELECT content_id, content_type, source_id, trip_id, text, embedding "
-                    f"FROM {UC_CATALOG}.{UC_SCHEMA}.content_embeddings WHERE trip_id = %s",
-                    (trip_id,),
+                    f"FROM {UC_CATALOG}.{UC_SCHEMA}.content_embeddings WHERE trip_id = ?",
+                    [int(trip_id)],
                 )
             else:
                 cur.execute(

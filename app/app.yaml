@@ -1,26 +1,42 @@
 command: ["streamlit", "run", "app.py"]
 
-# All values below are plain (non-secret) environment variables — set them in
-# the Databricks Apps web UI under this App's "Environment variables" tab
-# (Compute > Apps > ai-trip-planner > Edit). No secret scope needed: the app
-# authenticates to Lakebase and Model Serving as its own Databricks identity
-# (see app/agent/db.py and app/agent/agent.py), minting short-lived OAuth
-# credentials at request time instead of storing a password.
+# ---------------------------------------------------------------------------
+# Everything below except LAKEBASE_URL is a plain, non-secret environment
+# variable. Edit them here, or in the Apps web UI under this App's
+# "Environment variables" tab (Compute > Apps > ai-trip-planner > Edit).
+#
+# LAKEBASE_URL contains a password. Do NOT paste it here. Store it as a
+# Databricks secret and attach it as a *secret resource* named `lakebase-url`
+# (Edit > App resources > Add resource > Secret), which Databricks Apps exposes
+# to the process as an env var of the same name. See Instructions.md Step 9.
+#
+# Auth modes (pick one — see app/agent/db.py):
+#   password : LAKEBASE_URL is set. Recommended; works on Free Edition
+#              Autoscaling projects and nothing expires.
+#   oauth    : LAKEBASE_URL unset; LAKEBASE_HOST/DB/USER + one of
+#              LAKEBASE_ENDPOINT (autoscaling) or LAKEBASE_INSTANCE_NAME
+#              (legacy provisioned instance) are set instead.
+# ---------------------------------------------------------------------------
 env:
-  - name: "LAKEBASE_INSTANCE_NAME"
-    value: "trip-planner-db"
+  # --- OAuth-mode settings. Leave as-is if you're using password auth. ------
   - name: "LAKEBASE_HOST"
-    value: "<instance>.database.cloud.databricks.com"
+    value: ""
   - name: "LAKEBASE_PORT"
     value: "5432"
   - name: "LAKEBASE_DB"
     value: "databricks_postgres"
   - name: "LAKEBASE_USER"
-    value: "<your-databricks-email-or-app-service-principal-id>"
+    value: ""
+  - name: "LAKEBASE_ENDPOINT"
+    value: ""      # "projects/<id>/branches/<id>/endpoints/<id>"
+  - name: "LAKEBASE_INSTANCE_NAME"
+    value: ""      # legacy provisioned instances only
+
+  # --- Unity Catalog + model serving (always required) ----------------------
   - name: "DATABRICKS_SQL_HTTP_PATH"
     value: "<sql-warehouse-http-path>"
   - name: "UC_CATALOG"
-    value: "trip_planner_catalog"
+    value: "trip_planner_catalog"     # must match 00_common.py exactly
   - name: "UC_SCHEMA"
     value: "trip_planner"
   - name: "CHAT_ENDPOINT"
@@ -28,7 +44,6 @@ env:
   - name: "EMBEDDING_ENDPOINT"
     value: "databricks-gte-large-en"
 
-# Attach the Lakebase database instance and the SQL warehouse as "App
-# resources" from the Apps UI (Edit > App resources > Add resource) so the
-# app is granted permission to reach them — this is a click-through step in
-# the web UI, not something you configure in this file.
+# Also attach the SQL warehouse as an App resource (Edit > App resources >
+# Add resource > SQL warehouse, "Can use") so the app is permitted to reach it.
+# That is a click-through step in the web UI, not something configured here.
